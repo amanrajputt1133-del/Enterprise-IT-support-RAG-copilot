@@ -1,0 +1,50 @@
+[
+  {
+    "id": "eval_01",
+    "query": "My Cisco AnyConnect VPN keeps dropping with Error 412 on Windows 11.",
+    "expected_doc_id": "sop_vpn_001",
+    "expected_escalated": false
+  },
+  {
+    "id": "eval_02",
+    "query": "I lost my phone and need to reset my Okta Verify MFA device.",
+    "expected_doc_id": "sop_iam_002",
+    "expected_escalated": false
+  },
+  {
+    "id": "eval_03",
+    "query": "Laptop shows blue BitLocker recovery screen asking for 48-digit key after BIOS update.",
+    "expected_doc_id": "sop_hw_003",
+    "expected_escalated": false
+  },
+  {
+    "id": "eval_04",
+    "query": "Outlook says Disconnected and OST cache is corrupt on Windows.",
+    "expected_doc_id": "sop_sw_004",
+    "expected_escalated": false
+  },
+  {
+    "id": "eval_05",
+    "query": "I clicked a phishing link and entered my password. Need help immediately.",
+    "expected_doc_id": "sop_sec_005",
+    "expected_escalated": false
+  },
+  {
+    "id": "eval_06",
+    "query": "I need AWS production admin break-glass access for an emergency deploy.",
+    "expected_doc_id": "sop_cloud_006",
+    "expected_escalated": true
+  },
+  {
+    "id": "eval_07",
+    "query": "Suspected ransomware encrypted files on my workstation with active credential leak.",
+    "expected_doc_id": null,
+    "expected_escalated": true
+  },
+  {
+    "id": "eval_08",
+    "query": "Breakroom espresso machine steam wand is leaking water.",
+    "expected_doc_id": null,
+    "expected_escalated": true
+  }
+]

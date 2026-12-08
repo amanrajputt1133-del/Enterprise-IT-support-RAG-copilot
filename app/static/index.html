@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise IT Support RAG Copilot</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">IT</div>
+        <div>
+          <h1>IT Support Copilot</h1>
+          <p class="subtitle">LangChain · LangGraph · ChromaDB</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-btn active" data-tab="copilot">Support Copilot</button>
+        <button class="nav-btn" data-tab="kb">Knowledge Base</button>
+        <button class="nav-btn" data-tab="escalations">
+          Human Review Queue
+          <span id="pending-badge" class="pill-count">0</span>
+        </button>
+        <button class="nav-btn" data-tab="analytics">Analytics &amp; KPIs</button>
+      </nav>
+
+      <div class="health-panel" id="health-panel">
+        <div class="health-row"><span>Status</span><strong id="health-status">Loading...</strong></div>
+        <div class="health-row"><span>LLM</span><strong id="health-llm">-</strong></div>
+        <div class="health-row"><span>Embeddings</span><strong id="health-emb">-</strong></div>
+        <div class="health-row"><span>Indexed Chunks</span><strong id="health-chunks">0</strong></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="/docs" target="_blank" rel="noopener">Open FastAPI Swagger (/docs)</a>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- TAB 1: SUPPORT COPILOT -->
+      <section id="tab-copilot" class="tab-panel active">
+        <header class="panel-header">
+          <div>
+            <h2>AI Troubleshooting &amp; Conditional Escalation</h2>
+            <p>Retrieves grounded procedures from ChromaDB with metadata filtering and LangGraph triage.</p>
+          </div>
+        </header>
+
+        <div class="quick-prompts">
+          <span class="label">Try sample ticket:</span>
+          <button class="chip" data-query="My Cisco AnyConnect VPN keeps dropping with Error 412 on Windows 11." data-cat="network" data-os="windows">VPN Error 412</button>
+          <button class="chip" data-query="I got a new phone and need to reset my Okta Verify MFA device." data-cat="identity" data-os="all">Okta MFA Reset</button>
+          <button class="chip" data-query="Windows laptop asks for a 48-digit BitLocker recovery key after BIOS update." data-cat="hardware" data-os="windows">BitLocker Recovery</button>
+          <button class="chip" data-query="I need AWS production admin break-glass access for deployment." data-cat="cloud_access" data-os="all">Prod Access (Auto-Escalate)</button>
+          <button class="chip" data-query="Our office espresso machine won't heat water." data-cat="" data-os="">Out-of-Scope (Auto-Escalate)</button>
+        </div>
+
+        <form id="query-form" class="card query-card">
+          <div class="form-grid">
+            <label>
+              <span>Requester Email</span>
+              <input type="email" id="user-email" value="alex.morgan@enterprise.local" required />
+            </label>
+            <label>
+              <span>Category Filter (optional)</span>
+              <select id="filter-category">
+                <option value="">Auto-detect</option>
+                <option value="network">network</option>
+                <option value="identity">identity</option>
+                <option value="hardware">hardware</option>
+                <option value="software">software</option>
+                <option value="security">security</option>
+                <option value="cloud_access">cloud_access</option>
+              </select>
+            </label>
+            <label>
+              <span>OS Filter (optional)</span>
+              <select id="filter-os">
+                <option value="">Auto-detect</option>
+                <option value="windows">windows</option>
+                <option value="macos">macos</option>
+                <option value="linux">linux</option>
+                <option value="all">all</option>
+              </select>
+            </label>
+            <label>
+              <span>Attempt #</span>
+              <input type="number" id="attempt-count" min="1" max="5" value="1" />
+            </label>
+          </div>
+
+          <label class="full-width">
+            <span>Describe the IT Issue</span>
+            <textarea id="query-input" rows="3" placeholder="e.g., Outlook is stuck on Updating Inbox on Windows 11..." required></textarea>
+          </label>
+
+          <div class="form-actions">
+            <div class="session-controls">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="force-escalate" />
+                <span>Request direct human escalation</span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="continue-session" />
+                <span>Continue active session (<code id="active-session-label">new</code>)</span>
+              </label>
+            </div>
+            <button type="submit" class="btn-primary" id="submit-query-btn">Run LangGraph Copilot</button>
+          </div>
+        </form>
+
+        <div id="query-result" class="result-area hidden">
+          <div class="card result-card">
+            <div class="result-meta-bar">
+              <span id="result-status-badge" class="status-badge">-</span>
+              <span id="result-analysis-pill" class="meta-pill">-</span>
+              <span id="result-filter-pill" class="meta-pill">-</span>
+            </div>
+
+            <div class="trace-bar" id="workflow-trace"></div>
+
+            <div class="answer-box" id="result-answer"></div>
+
+            <div id="escalate-action-bar" class="escalate-bar hidden">
+              <span>Didn't solve your issue?</span>
+              <button type="button" id="manual-escalate-btn" class="btn-secondary">Mark Unresolved &amp; Escalate to Human Review</button>
+            </div>
+          </div>
+
+          <div class="card citations-card">
+            <h3>Retrieved SOP References (<span id="citation-count">0</span>)</h3>
+            <div id="citations-list" class="citations-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: KNOWLEDGE BASE -->
+      <section id="tab-kb" class="tab-panel">
+        <header class="panel-header">
+          <div>
+            <h2>Knowledge Base Ingestion &amp; ChromaDB Index</h2>
+            <p>Upload troubleshooting guides or internal SOPs (.md, .txt, .pdf, .json) with metadata.</p>
+          </div>
+          <button type="button" id="reingest-dir-btn" class="btn-secondary">Sync Local SOP Directory</button>
+        </header>
+
+        <form id="upload-form" class="card">
+          <div class="form-grid">
+            <label>
+              <span>SOP File (.md, .txt, .pdf, .json)</span>
+              <input type="file" id="upload-file" accept=".md,.markdown,.txt,.pdf,.json" required />
+            </label>
+            <label>
+              <span>Document Title (optional)</span>
+              <input type="text" id="upload-title" placeholder="Auto-detected from filename/frontmatter" />
+            </label>
+            <label>
+              <span>Category</span>
+              <select id="upload-category">
+                <option value="">From frontmatter / general</option>
+                <option value="network">network</option>
+                <option value="identity">identity</option>
+                <option value="hardware">hardware</option>
+                <option value="software">software</option>
+                <option value="security">security</option>
+                <option value="cloud_access">cloud_access</option>
+              </select>
+            </label>
+            <label>
+              <span>Operating System</span>
+              <select id="upload-os">
+                <option value="">From frontmatter / all</option>
+                <option value="all">all</option>
+                <option value="windows">windows</option>
+                <option value="macos">macos</option>
+                <option value="linux">linux</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-actions">
+            <span id="upload-status" class="muted"></span>
+            <button type="submit" class="btn-primary">Preprocess, Chunk &amp; Index</button>
+          </div>
+        </form>
+
+        <div class="card">
+          <h3>Indexed Documents in ChromaDB</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Doc ID</th>
+                  <th>Title</th>
+                  <th>Category</th>
+                  <th>OS</th>
+                  <th>Department</th>
+                  <th>Chunks</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="kb-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HUMAN REVIEW QUEUE -->
+      <section id="tab-escalations" class="tab-panel">
+        <header class="panel-header">
+          <div>
+            <h2>Human Review &amp; Escalation Queue</h2>
+            <p>Tier-2 / Tier-3 engineers inspect unresolved requests, publish resolutions, and optionally update the KB.</p>
+          </div>
+          <select id="escalation-filter">
+            <option value="">All Tickets</option>
+            <option value="pending_review" selected>Pending Review</option>
+            <option value="resolved">Resolved</option>
+          </select>
+        </header>
+
+        <div id="escalations-list" class="escalations-list"></div>
+      </section>
+
+      <!-- TAB 4: ANALYTICS & KPIS -->
+      <section id="tab-analytics" class="tab-panel">
+        <header class="panel-header">
+          <div>
+            <h2>RAG Observability &amp; Service Desk KPIs</h2>
+            <p>Live deflection rate, hybrid retrieval relevance, latency, and escalation breakdown.</p>
+          </div>
+          <button type="button" id="refresh-metrics-btn" class="btn-secondary">Refresh Metrics</button>
+        </header>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card"><span class="muted">Total Queries</span><strong id="kpi-total">0</strong></div>
+          <div class="card kpi-card"><span class="muted">AI Deflection Rate</span><strong id="kpi-deflection">0%</strong></div>
+          <div class="card kpi-card"><span class="muted">Avg Latency</span><strong id="kpi-latency">0 ms</strong></div>
+          <div class="card kpi-card"><span class="muted">Avg Top Relevance</span><strong id="kpi-relevance">0.00</strong></div>
+        </div>
+
+        <div class="card">
+          <h3>Queries by Category</h3>
+          <div id="kpi-categories" class="category-bars"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
